@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo da Adivinhação</title>
+</head>
+<style>
+    :root {
+        --primary-color: #f0f4f8;
+        --secondary-color: #e2eaf4;
+        --accent-color: #a9def9;
+        --text-color: #4a4e69;
+        --light-bg: #fefefe;
+        --dark-bg: #f0f4f8;
+        --button-color: #a9def9;
+    }
+    
+    body {
+        font-family: 'Arial', sans-serif;
+        background-color: var(--dark-bg);
+        color: var(--text-color);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        margin: 0;
+        padding: 20px;
+    }
+
+    .game-container {
+        background-color: var(--primary-color);
+        padding: 40px;
+        border-radius: 12px;
+        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+        text-align: center;
+        width: 100%;
+        max-width: 500px;
+    }
+
+    h1 {
+        margin-top: 0;
+        color: var(--accent-color);
+    }
+
+    .word-display {
+        font-size: 2.5em;
+        letter-spacing: 5px;
+        margin: 20px 0;
+        font-weight: bold;
+    }
+
+    .guess-area {
+        margin-top: 30px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .guess-input {
+        width: 60px;
+        height: 60px;
+        font-size: 2em;
+        text-align: center;
+        border: 2px solid var(--accent-color);
+        border-radius: 8px;
+        background-color: var(--secondary-color);
+        color: var(--text-color);
+        margin-bottom: 15px;
+        text-transform: uppercase;
+        padding: 5px;
+    }
+
+    .guess-input:focus {
+        outline: none;
+        border-color: #f1c40f;
+    }
+
+    .guess-button {
+        background-color: var(--button-color);
+        color: var(--text-color);
+        border: none;
+        padding: 12px 25px;
+        border-radius: 8px;
+        font-size: 1.1em;
+        cursor: pointer;
+        transition: background-color 0.3s ease;
+        margin-top: 10px; /* Adicionado para espaçamento */
+    }
+
+    .guess-button:hover {
+        background-color: #8bb8d4;
+    }
+
+    .guess-button:disabled {
+        background-color: #ccc;
+        cursor: not-allowed;
+    }
+
+    .feedback-area {
+        margin-top: 30px;
+    }
+
+    #message {
+        font-size: 1.2em;
+        font-weight: bold;
+        min-height: 25px;
+    }
+
+    #attempts {
+        color: var(--accent-color);
+        font-weight: bold;
+    }
+
+    #used-letters {
+        font-style: italic;
+    }
+    
+    /* Responsividade para telas menores */
+    @media (max-width: 480px) {
+        .game-container {
+            padding: 20px;
+        }
+        
+        h1 {
+            font-size: 1.8em;
+        }
+
+        .word-display {
+            font-size: 1.8em;
+            letter-spacing: 3px;
+        }
+
+        .guess-input {
+            width: 50px;
+            height: 50px;
+            font-size: 1.8em;
+        }
+    }
+</style>
+<body>
+
+    <main class="game-container">
+        <h1>Adivinhe a Palavra!</h1>
+        <canvas id="hangman-canvas" width="200" height="200"></canvas>
+
+        <p id="word-display" class="word-display"></p>
+
+        <div class="guess-area">
+            <p>Digite uma letra:</p>
+            <input type="text" id="guess-input" class="guess-input" maxlength="1">
+            <button id="guess-button" class="guess-button">Tentar</button>
+        </div>
+
+        <div class="feedback-area">
+            <p id="message"></p>
+            <p>Tentativas restantes: <span id="attempts"></span></p>
+            <p>Letras já usadas: <span id="used-letters"></span></p>
+        </div>
+        
+    </main>
+    <script>
+        const palavras = ["JAVASCRIPT", "HTML", "CSS", "RESPONSIVO", "PROGRAMA", "AURA", "CODIGO", "COMPUTADOR"];
+        const maxAttempts = 6;
+        const dicaCost = 2; // Custo de tentativas para usar a dica
+    
+        // Classe para gerenciar a Lógica do Jogo
+        class Game {
+            constructor() {
+                this.secretWord = '';
+                this.attemptsLeft = 0;
+                this.guessedWord = [];
+                this.usedLetters = [];
+                this.isGameOver = false;
+                
+                this.ui = new UI(this); // Passa a instância do Game para a UI
+            }
+    
+            setupNewGame() {
+                this.secretWord = palavras[Math.floor(Math.random() * palavras.length)];
+                this.attemptsLeft = maxAttempts;
+                this.guessedWord = Array(this.secretWord.length).fill('_');
+                this.usedLetters = [];
+                this.isGameOver = false;
+    
+                this.ui.setupNewGameUI();
+                this.updateUI();
+            }
+    
+            checkGuess(guess) {
+                guess = guess.toUpperCase();
+                
+                if (this.isGameOver) return;
+    
+                if (guess.length !== 1 || !/^[A-Z]$/.test(guess)) {
+                    this.ui.setMessage("Por favor, digite uma única letra.");
+                    return;
+                }
+    
+                if (this.usedLetters.includes(guess)) {
+                    this.ui.setMessage(`Você já usou a letra "${guess}". Tente outra.`);
+                    return;
+                }
+    
+                this.usedLetters.push(guess);
+                
+                let foundLetter = false;
+                for (let i = 0; i < this.secretWord.length; i++) {
+                    if (this.secretWord[i] === guess) {
+                        this.guessedWord[i] = guess;
+                        foundLetter = true;
+                    }
+                }
+                
+                if (foundLetter) {
+                    this.ui.setMessage("Parabéns, a letra está correta!");
+                } else {
+                    this.ui.setMessage(`Que pena, a letra "${guess}" não está na palavra.`);
+                    this.attemptsLeft--;
+                }
+    
+                this.updateUI();
+                this.checkGameState();
+            }
+    
+            useHint() {
+                if (this.isGameOver || this.attemptsLeft < dicaCost) {
+                    this.ui.setMessage(`Você não tem tentativas suficientes para usar a dica.`);
+                    return;
+                }
+                
+                const unguessedLetters = this.secretWord.split('').filter(letter => !this.usedLetters.includes(letter));
+                
+                if (unguessedLetters.length > 0) {
+                    const hintLetter = unguessedLetters[Math.floor(Math.random() * unguessedLetters.length)];
+                    this.ui.setMessage(`Dica: A letra "${hintLetter}" está na palavra!`);
+                    
+                    // Reduz as tentativas e atualiza o estado
+                    this.attemptsLeft -= dicaCost;
+                    this.checkGuess(hintLetter); // Simula a adivinhação da letra
+                    
+                } else {
+                    this.ui.setMessage("Não há mais letras para dar como dica.");
+                    this.ui.disableHintButton();
+                }
+            }
+    
+            checkGameState() {
+                if (this.guessedWord.join('') === this.secretWord) {
+                    this.ui.setMessage(`🎉 Parabéns! Você adivinhou a palavra: ${this.secretWord}!`);
+                    this.isGameOver = true;
+                } else if (this.attemptsLeft <= 0) {
+                    this.ui.setMessage(`Game Over! A palavra era: ${this.secretWord}.`);
+                    this.isGameOver = true;
+                }
+                
+                if (this.isGameOver) {
+                    this.ui.disableControls();
+                    this.ui.showRestartButton(this.setupNewGame.bind(this));
+                }
+            }
+            
+            updateUI() {
+                this.ui.updateWordDisplay(this.guessedWord.join(' '));
+                this.ui.updateAttempts(this.attemptsLeft);
+                this.ui.updateUsedLetters(this.usedLetters.join(', '));
+                this.ui.clearInput();
+                
+                this.ui.toggleHintButton(this.attemptsLeft >= dicaCost);
+            }
+        }
+        
+        // Classe para gerenciar a Interface do Usuário (UI)
+        // Classe para gerenciar a Interface do Usuário (UI)
+class UI {
+    constructor(gameInstance) {
+        this.game = gameInstance;
+        this.wordDisplay = document.getElementById('word-display');
+        this.guessInput = document.getElementById('guess-input');
+        this.guessButton = document.getElementById('guess-button');
+        this.message = document.getElementById('message');
+        this.attemptsSpan = document.getElementById('attempts');
+        this.usedLettersSpan = document.getElementById('used-letters');
+        this.canvas = document.getElementById('hangman-canvas');
+        this.ctx = this.canvas.getContext('2d');
+        
+        this.hintButton = this.createHintButton();
+        this.addEventListeners();
+    }
+    
+    setupNewGameUI() {
+        this.guessInput.value = '';
+        this.setMessage('');
+        this.guessButton.disabled = false;
+        this.guessInput.disabled = false;
+        
+        const restartBtn = document.getElementById('restart-btn');
+        if (restartBtn) {
+            restartBtn.remove();
+        }
+        
+        this.toggleHintButton(true);
+        this.clearCanvas();
+    }
+
+    updateWordDisplay(text) {
+        this.wordDisplay.textContent = text;
+    }
+
+    updateAttempts(count) {
+        this.attemptsSpan.textContent = count;
+        this.drawHangman(maxAttempts - count);
+    }
+
+    updateUsedLetters(letters) {
+        this.usedLettersSpan.textContent = letters;
+    }
+
+    setMessage(text) {
+        this.message.textContent = text;
+    }
+    
+    clearInput() {
+        this.guessInput.value = '';
+    }
+
+    disableControls() {
+        this.guessButton.disabled = true;
+        this.guessInput.disabled = true;
+        this.disableHintButton();
+    }
+    
+    showRestartButton(callback) {
+        const restartButton = document.createElement('button');
+        restartButton.id = "restart-btn";
+        restartButton.textContent = "Novo Jogo";
+        restartButton.className = "guess-button";
+        restartButton.style.marginTop = "20px";
+        
+        restartButton.addEventListener('click', callback);
+        
+        document.querySelector('.game-container').appendChild(restartButton);
+    }
+    
+    createHintButton() {
+        const hintBtn = document.createElement('button');
+        hintBtn.id = "hint-btn";
+        hintBtn.textContent = "Dica (-2 tentativas)";
+        hintBtn.className = "guess-button";
+        hintBtn.style.backgroundColor = "#2980b9";
+        
+        const guessArea = document.querySelector('.guess-area');
+        guessArea.appendChild(document.createElement('br'));
+        guessArea.appendChild(hintBtn);
+
+        return hintBtn;
+    }
+    
+    toggleHintButton(isEnabled) {
+        this.hintButton.disabled = !isEnabled;
+    }
+    
+    disableHintButton() {
+        this.hintButton.disabled = true;
+    }
+
+    addEventListeners() {
+        this.guessButton.addEventListener('click', () => {
+            this.game.checkGuess(this.guessInput.value);
+        });
+
+        this.guessInput.addEventListener('keypress', (event) => {
+            if (event.key === 'Enter') {
+                this.game.checkGuess(this.guessInput.value);
+            }
+        });
+        
+        this.hintButton.addEventListener('click', () => {
+            this.game.useHint();
+        });
+    }
+
+    // Métodos do Canvas (Desenho da Forca)
+    clearCanvas() {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+    
+    drawHangman(part) {
+        this.ctx.strokeStyle = '#4a4e69'; // Cor da linha, combinando com a nova paleta
+        this.ctx.lineWidth = 2;
+        
+        // Desenha a forca em partes
+        switch(part) {
+            case 1: // Cabeça
+                this.ctx.beginPath();
+                this.ctx.arc(100, 50, 20, 0, Math.PI * 2, true);
+                this.ctx.stroke();
+                break;
+            case 2: // Corpo
+                this.ctx.beginPath();
+                this.ctx.moveTo(100, 70);
+                this.ctx.lineTo(100, 120);
+                this.ctx.stroke();
+                break;
+            case 3: // Braço esquerdo
+                this.ctx.beginPath();
+                this.ctx.moveTo(100, 80);
+                this.ctx.lineTo(80, 110);
+                this.ctx.stroke();
+                break;
+            case 4: // Braço direito
+                this.ctx.beginPath();
+                this.ctx.moveTo(100, 80);
+                this.ctx.lineTo(120, 110);
+                this.ctx.stroke();
+                break;
+            case 5: // Perna esquerda
+                this.ctx.beginPath();
+                this.ctx.moveTo(100, 120);
+                this.ctx.lineTo(80, 150);
+                this.ctx.stroke();
+                break;
+            case 6: // Perna direita e Game Over
+                this.ctx.beginPath();
+                this.ctx.moveTo(100, 120);
+                this.ctx.lineTo(120, 150);
+                this.ctx.stroke();
+                break;
+            default: // Base da forca
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                this.ctx.beginPath();
+                this.ctx.moveTo(10, 180);
+                this.ctx.lineTo(190, 180);
+                this.ctx.moveTo(30, 180);
+                this.ctx.lineTo(30, 10);
+                this.ctx.lineTo(100, 10);
+                this.ctx.lineTo(100, 30);
+                this.ctx.stroke();
+                break;
+        }
+    }
+}
+        
+        // Início do jogo
+        const game = new Game();
+        game.setupNewGame();
+    </script>
+    </body>
+</html>
